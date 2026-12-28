@@ -1,1 +1,18 @@
-# onyx-build
+# Onyx
+
+A voxel sandbox for iPhone, written from scratch in Swift with Metal. Inspired by Horizon (the Minecraft rewrite in Rust).
+
+- Infinite terrain with plains, forest, desert, snowy and mountain biomes, caves, ores, trees and water
+- Bedrock-style touch controls: joystick on the left, drag to look, tap to place, hold to break, double-tap Jump to fly
+- Worlds save to the phone (Files → Onyx → World)
+
+## Your Minecraft files
+
+Like Horizon, Onyx needs **your own** Minecraft Java Edition files. On first launch it asks for your client jar
+(`.minecraft/versions/<version>/<version>.jar`, copied to Files or iCloud Drive), or any Java resource pack `.zip`.
+Onyx copies the block textures it uses onto your phone. Mojang's files are never included in this repo or the app.
+
+## Building
+
+Every push to `main` builds an unsigned IPA on GitHub Actions (see the Releases page) and runs a Simulator check
+whose screenshots land on the `r-sim` branch. `tools/make_textures.py` draws the app icon and the small original test pack the Simulator check imports.
