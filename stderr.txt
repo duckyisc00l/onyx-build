@@ -1,0 +1,4 @@
+2026-12-28 16:08:09.246 Onyx[5015:19895] Onyx 0.1.0 (build 1) starting
+2026-12-28 16:08:09.290 Onyx[5015:19895] Imported 22 textures from test-pack.zip (test-pack)
+2026-12-28 16:08:09.370 Onyx[5015:19895] Atlas built: 22 textures, 16px tiles, 22 from test-pack
+2026-12-28 16:08:10.803 Onyx[5015:19895] World seed 4367113782751624501

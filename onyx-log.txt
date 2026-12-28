@@ -1,0 +1,4 @@
+[258.60] Onyx 0.1.0 (build 1) starting
+[258.64] Imported 22 textures from test-pack.zip (test-pack)
+[258.72] Atlas built: 22 textures, 16px tiles, 22 from test-pack
+[260.16] World seed 4367113782751624501
