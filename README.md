@@ -10,7 +10,7 @@ A voxel sandbox for iPhone, written from scratch in Swift with Metal. Inspired b
 
 Like Horizon, Onyx needs **your own** Minecraft Java Edition files. On first launch it asks for your client jar
 (`.minecraft/versions/<version>/<version>.jar`, copied to Files or iCloud Drive), or any Java resource pack `.zip`.
-Onyx copies the block textures it uses onto your phone. Mojang's files are never included in this repo or the app.
+Onyx copies the block textures and title screen pieces it uses (logo, font, buttons, panorama, splashes) onto your phone, and shows the logo with **SWIFT EDITION** under it. Mojang's files are never included in this repo or the app.
 
 ## Building
 

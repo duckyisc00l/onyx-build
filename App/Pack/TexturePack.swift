@@ -53,6 +53,12 @@ enum TexturePack {
         for (key, png) in found {
             try png.write(to: importedDir.appendingPathComponent(key + ".png"), options: .atomic)
         }
+        // Title screen pieces (logo, font, buttons, panorama, splashes), if the file has them.
+        var gui = 0
+        for (path, file) in GUIFiles.wanted {
+            if let d = try? zip.read(path) { try? d.write(to: GUIFiles.dir.appendingPathComponent(file), options: .atomic); gui += 1 }
+        }
+        Log.write("Title screen files found: \(gui) of \(GUIFiles.wanted.count)")
         // Client jars carry version.json with the game version's name.
         var name = url.deletingPathExtension().lastPathComponent
         if let v = try? zip.read("version.json"),

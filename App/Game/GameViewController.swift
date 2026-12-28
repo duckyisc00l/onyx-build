@@ -29,6 +29,7 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
 
     private var setupView: UIView?
+    private var titleView: TitleView?
     private var started = false
 
     override func viewDidLoad() {
@@ -47,7 +48,7 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
             let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             do { try TexturePack.importPack(from: docs.appendingPathComponent(lab)) } catch { Log.write("Lab import failed: \(error)") }
         }
-        if TexturePack.isReady { startGame() } else { showSetup() }
+        if TexturePack.isReady { showTitle() } else { showSetup() }
         view.addSubview(toast)
     }
 
@@ -159,6 +160,59 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
     }
 
     @objc private func pickPackTapped() { pickPack() }
+
+    // MARK: Title screen
+
+    private func showTitle() {
+        titleView?.removeFromSuperview()
+        let t = TitleView(frame: view.bounds)
+        t.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        t.onPlay = { [weak self] in self?.play() }
+        t.onOptions = { [weak self] in self?.showTitleOptions() }
+        t.onChangeFiles = { [weak self] in self?.pickPack() }
+        view.addSubview(t)
+        view.bringSubviewToFront(toast)
+        titleView = t
+        if labDemo {
+            // Lab only: press Singleplayer by itself so the Simulator check reaches the world.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.play() }
+        }
+    }
+
+    private func play() {
+        titleView?.removeFromSuperview()
+        titleView = nil
+        if !started { startGame() }
+    }
+
+    private func showTitleOptions() {
+        let a = UIAlertController(title: "Options", message: "Files: \(TexturePack.importedName)", preferredStyle: .actionSheet)
+        a.addAction(UIAlertAction(title: "Render distance: \(renderDistance) chunks", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            let options = [4, 6, 8, 10]
+            let i = options.firstIndex(of: self.renderDistance) ?? 1
+            UserDefaults.standard.set(options[(i + 1) % options.count], forKey: "renderDistance")
+            self.showToast("Render distance \(self.renderDistance)")
+        })
+        a.addAction(UIAlertAction(title: "Use different Minecraft files", style: .default) { [weak self] _ in self?.pickPack() })
+        a.addAction(UIAlertAction(title: "New world", style: .destructive) { [weak self] _ in self?.confirmNewWorld() })
+        a.addAction(UIAlertAction(title: "Done", style: .cancel))
+        a.popoverPresentationController?.sourceView = view
+        a.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(a, animated: true)
+    }
+
+    private func quitToTitle() {
+        saveNow()
+        mtkView?.delegate = nil
+        mtkView?.removeFromSuperview()
+        controls.removeFromSuperview()
+        hud.removeFromSuperview()
+        renderer = nil
+        world = nil
+        started = false
+        showTitle()
+    }
 
     // MARK: World
 
@@ -354,6 +408,7 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
             vc.popoverPresentationController?.sourceRect = CGRect(x: self.view.bounds.maxX - 60, y: 40, width: 1, height: 1)
             self.present(vc, animated: true)
         })
+        a.addAction(UIAlertAction(title: "Save and quit to title", style: .default) { [weak self] _ in self?.quitToTitle() })
         a.addAction(UIAlertAction(title: "Resume", style: .cancel))
         a.popoverPresentationController?.sourceView = view
         a.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.maxX - 60, y: 40, width: 1, height: 1)
@@ -385,13 +440,9 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
             DispatchQueue.main.async {
                 switch result {
                 case .success(let n):
-                    if self.started {
-                        self.reloadTextures()
-                    } else {
-                        self.setupView?.removeFromSuperview()
-                        self.setupView = nil
-                        self.startGame()
-                    }
+                    self.setupView?.removeFromSuperview()
+                    self.setupView = nil
+                    if self.started { self.reloadTextures() } else { self.showTitle() }
                     self.showToast("Loaded \(n) of \(Block.allTextureKeys.count) textures from \(TexturePack.importedName)")
                 case .failure(let e):
                     Log.write("Import failed: \(e)")

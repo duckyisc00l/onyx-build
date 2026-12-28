@@ -41,7 +41,7 @@ xcrun simctl launch --stdout="$PWD/$OUT/stdout.txt" --stderr="$PWD/$OUT/stderr.t
   -labImportPath test-pack.zip -labDemo YES && note "Launched with test pack"
 
 prev=0
-for t in 6 12 16 20; do
+for t in 3 10 16 21 25; do
   sleep $(( t - prev )); prev=$t
   xcrun simctl io "$UDID" screenshot "$OUT/shot-${t}s.png" > /dev/null 2>&1 && note "Screenshot at ${t}s after launch"
 done
