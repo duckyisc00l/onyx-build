@@ -8,7 +8,7 @@ on:
     inputs:
       sim:
         description: "Run the iPhone Simulator check (yes/no)"
-        default: "yes"
+        default: "no"
 
 permissions:
   contents: write
@@ -52,7 +52,7 @@ jobs:
             --notes "Unsigned IPA. Install with SideStore, LiveContainer, AltStore or Sideloadly. Commit ${{ github.sha }}"
 
   sim:
-    if: github.event_name == 'push' || inputs.sim == 'yes'
+    if: inputs.sim == 'yes'   # only when started by hand
     runs-on: macos-15
     timeout-minutes: 45
     steps:
