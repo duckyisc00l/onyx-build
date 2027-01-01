@@ -32,13 +32,11 @@ sleep 6
 xcrun simctl io "$UDID" screenshot "$OUT/shot-setup.png" > /dev/null 2>&1 && note "Screenshot of setup screen"
 xcrun simctl terminate "$UDID" "$BID" || true
 
-# 2) Copy the CI test pack (laid out like a Java .jar) in and import it through the real import code.
-(cd tools/testpack && zip -qr "$OLDPWD/$OUT/test-pack.zip" assets)
+# 2) No sign-in is possible here, so test the download from Mojang + import on their own.
 DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
-mkdir -p "$DATA/Documents" && cp "$OUT/test-pack.zip" "$DATA/Documents/test-pack.zip"
-rm "$OUT/test-pack.zip"
 xcrun simctl launch --stdout="$PWD/$OUT/stdout.txt" --stderr="$PWD/$OUT/stderr.txt" "$UDID" "$BID" \
-  -labImportPath test-pack.zip -labDemo YES && note "Launched with test pack"
+  -labDownloadJar YES -labDemo YES && note "Launched with download test"
+sleep 20   # download + import before the timed shots
 
 prev=0
 for t in 3 10 16 21 25; do
@@ -55,4 +53,10 @@ fi
 [ -n "$DATA" ] && cp "$DATA/Documents/onyx-log.txt" "$OUT/onyx-log.txt" 2>/dev/null
 xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "Onyx"' --style compact 2>/dev/null | tail -300 > "$OUT/system-log.txt"
 cp ~/Library/Logs/DiagnosticReports/Onyx*.ips "$OUT/" 2>/dev/null || true
+# Screenshots now show Mojang's art, so lock them before they reach the public repo (key stays with Claude).
+mkdir -p locked && mv "$OUT"/shot-*.png locked/ 2>/dev/null
+tar cf shots.tar locked && openssl rand -out k.bin 32 && \
+  openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:k.bin -in shots.tar -out "$OUT/shots.tar.enc" && \
+  openssl pkeyutl -encrypt -pubin -inkey ci/lock.pub -pkeyopt rsa_padding_mode:oaep -in k.bin -out "$OUT/shots.key.enc"
+rm -rf k.bin shots.tar locked
 note "Done"

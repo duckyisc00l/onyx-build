@@ -43,13 +43,14 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
         toast.layer.cornerRadius = 10
         toast.clipsToBounds = true
         toast.alpha = 0
-        if let lab = UserDefaults.standard.string(forKey: "labImportPath") {
-            // Lab only: import a test pack the Simulator check copied into Documents.
-            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            do { try TexturePack.importPack(from: docs.appendingPathComponent(lab)) } catch { Log.write("Lab import failed: \(error)") }
-        }
         if TexturePack.isReady { showTitle() } else { showSetup() }
         view.addSubview(toast)
+        if UserDefaults.standard.bool(forKey: "labDownloadJar") && !TexturePack.isReady {
+            // Lab only: the Simulator check can't sign in, so it tests the download and import on their own.
+            Task { @MainActor in
+                do { try await self.downloadAndImport() } catch { Log.write("Lab download failed: \(error)") }
+            }
+        }
     }
 
     private func startGame() {
@@ -133,18 +134,26 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
         body.font = .systemFont(ofSize: 15)
         body.text = """
         Onyx runs on your own Minecraft Java Edition files.
-        Pick your client .jar, found on a PC or Mac in .minecraft/versions/<version>/<version>.jar
-        (copy it to Files or iCloud Drive first). A Java resource pack .zip works too.
+        Sign in with the Microsoft account that owns Java Edition and Onyx downloads them,
+        or pick your client .jar (.minecraft/versions/<version>/<version>.jar) or a Java resource pack.
         """
+        let signIn = UIButton(type: .system)
+        signIn.setTitle("  Sign in with Microsoft  ", for: .normal)
+        signIn.titleLabel?.font = .boldSystemFont(ofSize: 18)
+        signIn.setTitleColor(.white, for: .normal)
+        signIn.backgroundColor = UIColor(red: 0.25, green: 0.55, blue: 0.3, alpha: 1)
+        signIn.layer.cornerRadius = 12
+        signIn.contentEdgeInsets = UIEdgeInsets(top: 12, left: 20, bottom: 12, right: 20)
+        signIn.addTarget(self, action: #selector(signInTapped), for: .touchUpInside)
         let button = UIButton(type: .system)
         button.setTitle("  Choose my Minecraft .jar  ", for: .normal)
-        button.titleLabel?.font = .boldSystemFont(ofSize: 18)
+        button.titleLabel?.font = .systemFont(ofSize: 16)
         button.setTitleColor(.white, for: .normal)
-        button.backgroundColor = UIColor(red: 0.25, green: 0.55, blue: 0.3, alpha: 1)
+        button.backgroundColor = UIColor(white: 1, alpha: 0.15)
         button.layer.cornerRadius = 12
         button.contentEdgeInsets = UIEdgeInsets(top: 12, left: 20, bottom: 12, right: 20)
         button.addTarget(self, action: #selector(pickPackTapped), for: .touchUpInside)
-        let stack = UIStackView(arrangedSubviews: [title, body, button])
+        let stack = UIStackView(arrangedSubviews: [title, body, signIn, button])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 18
@@ -160,6 +169,65 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
     }
 
     @objc private func pickPackTapped() { pickPack() }
+    @objc private func signInTapped() { signIn() }
+
+    // MARK: Microsoft sign-in: check the account owns Java Edition, then download it
+
+    private var signInTask: Task<Void, Never>?
+
+    private func signIn() {
+        signInTask?.cancel()
+        signInTask = Task { @MainActor in
+            do {
+                let dc = try await JavaAccount.startSignIn()
+                let a = UIAlertController(title: "Sign in with Microsoft",
+                                          message: "Go to \(dc.verificationURI.absoluteString) and enter this code:\n\n\(dc.userCode)\n\nOnyx carries on by itself once you've signed in.",
+                                          preferredStyle: .alert)
+                a.addAction(UIAlertAction(title: "Copy code and open", style: .default) { _ in
+                    UIPasteboard.general.string = dc.userCode
+                    UIApplication.shared.open(dc.verificationURI)
+                })
+                a.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.signInTask?.cancel() })
+                self.present(a, animated: true)
+                let (token, name) = try await JavaAccount.finishSignIn(dc)
+                if self.presentedViewController === a { a.dismiss(animated: true) }
+                self.showToast("Signed in as \(name ?? "your account"). Checking for Java Edition…", seconds: 30)
+                guard try await JavaAccount.ownsJava(token: token, hasProfile: name != nil) else { throw JavaAccount.Failure.doesNotOwnJava }
+                try await self.downloadAndImport()
+            } catch is CancellationError {
+            } catch {
+                Log.write("Sign-in failed: \(error)")
+                if self.presentedViewController is UIAlertController { self.dismiss(animated: true) }
+                self.showToast((error as? LocalizedError)?.errorDescription ?? "Sign-in failed (\(error)).", seconds: 7)
+            }
+        }
+    }
+
+    private func downloadAndImport() async throws {
+        let jar = try await JavaAccount.downloadLatestClient { [weak self] msg in
+            DispatchQueue.main.async { self?.showToast(msg, seconds: 120) }
+        }
+        let n = try await Task.detached { try TexturePack.importPack(from: jar) }.value
+        try? FileManager.default.removeItem(at: jar)   // only the textures are kept
+        filesImported(n)
+    }
+
+    private func filesImported(_ n: Int) {
+        setupView?.removeFromSuperview()
+        setupView = nil
+        if started { reloadTextures() } else { showTitle() }
+        showToast("Loaded \(n) of \(Block.allTextureKeys.count) textures from \(TexturePack.importedName)")
+    }
+
+    private func showFilesMenu() {
+        let a = UIAlertController(title: "Minecraft files", message: "Now using: \(TexturePack.importedName)", preferredStyle: .actionSheet)
+        a.addAction(UIAlertAction(title: "Sign in with Microsoft and download Java", style: .default) { [weak self] _ in self?.signIn() })
+        a.addAction(UIAlertAction(title: "Choose a .jar or resource pack", style: .default) { [weak self] _ in self?.pickPack() })
+        a.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        a.popoverPresentationController?.sourceView = view
+        a.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(a, animated: true)
+    }
 
     // MARK: Title screen
 
@@ -169,7 +237,7 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
         t.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         t.onPlay = { [weak self] in self?.play() }
         t.onOptions = { [weak self] in self?.showTitleOptions() }
-        t.onChangeFiles = { [weak self] in self?.pickPack() }
+        t.onChangeFiles = { [weak self] in self?.showFilesMenu() }
         view.addSubview(t)
         view.bringSubviewToFront(toast)
         titleView = t
@@ -194,7 +262,9 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
             UserDefaults.standard.set(options[(i + 1) % options.count], forKey: "renderDistance")
             self.showToast("Render distance \(self.renderDistance)")
         })
-        a.addAction(UIAlertAction(title: "Use different Minecraft files", style: .default) { [weak self] _ in self?.pickPack() })
+        a.addAction(UIAlertAction(title: "Use different Minecraft files", style: .default) { [weak self] _ in
+            DispatchQueue.main.async { self?.showFilesMenu() }
+        })
         a.addAction(UIAlertAction(title: "New world", style: .destructive) { [weak self] _ in self?.confirmNewWorld() })
         a.addAction(UIAlertAction(title: "Done", style: .cancel))
         a.popoverPresentationController?.sourceView = view
@@ -387,8 +457,8 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
 
     private func showMenu() {
         let a = UIAlertController(title: "Onyx", message: "Textures: \(TexturePack.importedName)", preferredStyle: .actionSheet)
-        a.addAction(UIAlertAction(title: "Import a different .jar or pack", style: .default) { [weak self] _ in
-            self?.pickPack()
+        a.addAction(UIAlertAction(title: "Change Minecraft files", style: .default) { [weak self] _ in
+            DispatchQueue.main.async { self?.showFilesMenu() }
         })
         a.addAction(UIAlertAction(title: "Render distance: \(renderDistance) chunks", style: .default) { [weak self] _ in
             guard let self = self else { return }
@@ -440,10 +510,7 @@ final class GameViewController: UIViewController, UIDocumentPickerDelegate {
             DispatchQueue.main.async {
                 switch result {
                 case .success(let n):
-                    self.setupView?.removeFromSuperview()
-                    self.setupView = nil
-                    if self.started { self.reloadTextures() } else { self.showTitle() }
-                    self.showToast("Loaded \(n) of \(Block.allTextureKeys.count) textures from \(TexturePack.importedName)")
+                    self.filesImported(n)
                 case .failure(let e):
                     Log.write("Import failed: \(e)")
                     self.showToast((e as? LocalizedError)?.errorDescription ?? "Couldn't read that file (\(e)).", seconds: 6)

@@ -20,6 +20,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key><true/>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
+	<key>OnyxMSClientID</key><string>$(ONYX_MS_CLIENT_ID)</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationLandscapeRight</string>
